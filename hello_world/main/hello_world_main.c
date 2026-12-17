@@ -2,54 +2,86 @@
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#define button GPIO_NUM_0
-#define LED1 GPIO_NUM_2
-#define LED2 GPIO_NUM_4
-void app_main(void){
-gpio_reset_pin(button);
-gpio_set_direction(button,GPIO_MODE_INPUT);
-gpio_set_pull_mode(button,GPIO_PULLUP_ONLY);
-// LED1 configuration
-gpio_reset_pin(LED1);
-gpio_set_direction(LED1,GPIO_MODE_OUTPUT);
-//LED2
-gpio_reset_pin(LED2);
-gpio_set_direction(LED2,GPIO_MODE_OUTPUT);
-int state_led=1;
-int step=0;
 
-while (1){
-int current_state=gpio_get_level(button);
-if (current_state!=state_led){
-    vTaskDelay(pdMS_TO_TICKS(10));
-    int confirm_state=gpio_get_level(button);
-    if (confirm_state==current_state){
-        state_led=confirm_state;
-      // valid press
-    if (state_led==0){
-        step=step+1;
-        if (step>2){
-            step=0;}
-            printf("the currnt state=%d\n",step);
-        
+#define BUTTON_PIN GPIO_NUM_0
+#define LED1_PIN   GPIO_NUM_2
+#define LED2_PIN   GPIO_NUM_4
+
+#define DEBOUNCE_MS 10
+#define POLLING_MS  10
+
+void app_main(void)
+{
+    // Configure button input
+    gpio_reset_pin(BUTTON_PIN);
+    gpio_set_direction(BUTTON_PIN, GPIO_MODE_INPUT);
+    gpio_set_pull_mode(BUTTON_PIN, GPIO_PULLUP_ONLY);
+
+    // Configure LED 1
+    gpio_reset_pin(LED1_PIN);
+    gpio_set_direction(LED1_PIN, GPIO_MODE_OUTPUT);
+
+    // Configure LED 2
+    gpio_reset_pin(LED2_PIN);
+    gpio_set_direction(LED2_PIN, GPIO_MODE_OUTPUT);
+
+    // Initialize system states
+    int previous_button_state = 1;
+    int led_state = 0;
+
+    while (1)
+    {
+        int current_button_state = gpio_get_level(BUTTON_PIN);
+
+        // Detect a change in button state
+        if (current_button_state != previous_button_state)
+        {
+            // Software debouncing
+            vTaskDelay(pdMS_TO_TICKS(DEBOUNCE_MS));
+
+            int confirmed_button_state = gpio_get_level(BUTTON_PIN);
+
+            // Confirm that the button state is stable
+            if (confirmed_button_state == current_button_state)
+            {
+                previous_button_state = confirmed_button_state;
+
+                // Detect a valid active-low button press
+                if (previous_button_state == 0)
+                {
+                    led_state++;
+
+                    if (led_state > 2)
+                    {
+                        led_state = 0;
+                    }
+
+                    printf("Current LED state: %d\n", led_state);
+                }
+            }
+        }
+
+        // State 0: Both LEDs OFF
+        if (led_state == 0)
+        {
+            gpio_set_level(LED1_PIN, 0);
+            gpio_set_level(LED2_PIN, 0);
+        }
+
+        // State 1: LED 1 ON
+        else if (led_state == 1)
+        {
+            gpio_set_level(LED1_PIN, 1);
+            gpio_set_level(LED2_PIN, 0);
+        }
+
+        // State 2: LED 2 ON
+        else if (led_state == 2)
+        {
+            gpio_set_level(LED1_PIN, 0);
+            gpio_set_level(LED2_PIN, 1);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(POLLING_MS));
     }
-    }
-}
-
-if (step==0){
-    gpio_set_level(LED1,0);
-    gpio_set_level(LED2,0);
-}
-else if (step==1){
-    gpio_set_level(LED1,1);
-    gpio_set_level(LED2,0);
-
-}
-else if (step==2) {
-    gpio_set_level(LED1,0);
-    gpio_set_level(LED2,1);
-
-}
-vTaskDelay(pdMS_TO_TICKS(10));
-}
 }
